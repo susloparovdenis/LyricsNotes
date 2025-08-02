@@ -1,164 +1,147 @@
 # LyricsNotes
 
-Система для выделения вокала из песен и разложения его на ноты с гибкой архитектурой.
+Система для выделения вокала из песен и анализа нот с сопоставлением к тексту песни.
 
 ## Возможности
 
-- **Выделение вокала** из аудио файлов с помощью различных алгоритмов
-- **Определение высоты тона** и разложение на музыкальные ноты
-- **Гибкая архитектура** - легкая замена алгоритмов
-- **Поддержка различных форматов** аудио (WAV, MP3, FLAC и др.)
+- 🎤 **Выделение вокала** с помощью HT Demucs fine-tuned v4
+- 🎼 **Определение нот** с помощью Basic Pitch (GPU ускорение)
+- 🔗 **Сопоставление нот с текстом** и временными метками
+- ⚙️ **Гибкая архитектура** - легко заменить компоненты
+- 📊 **Подробный анализ** с сохранением результатов
 
 ## Установка
 
-1. Клонируйте репозиторий:
+Требуется Python 3.9+ и пакетный менеджер `uv` или `conda`.
+
+### Вариант 1: С помощью conda (рекомендуется для Windows + GPU)
+
 ```bash
-git clone <repository-url>
-cd LyricsNotes
+# Создание окружения из файла
+conda env create -f environment.yml
+conda activate lyrics-notes
+
+# Установка пакета
+pip install -e .
 ```
 
-2. Создайте виртуальное окружение:
+### Вариант 2: С помощью uv (без Basic Pitch)
+
 ```bash
-uv venv --python 3.10
-. .venv/Scripts/Activate.ps1  # Windows
+# Установка зависимостей (будет использоваться librosa)
+uv sync
+
+# Для добавления Basic Pitch (требует conda на Windows):
+uv add basic-pitch tensorflow
 ```
 
-3. Установите зависимости:
-```bash
-pip install librosa soundfile numpy scipy
-```
+### Для GTX 1080 TI:
+
+Убедитесь что установлены CUDA драйверы и библиотеки:
+- CUDA Toolkit 11.8 или 12.x
+- cuDNN совместимый с вашей версией TensorFlow
 
 ## Использование
 
-### Базовое использование
+### Базовый анализ
 
 ```bash
-python main.py path/to/your/audio.wav
+# Анализ аудио файла
+lyrics-notes analyze song.mp3
+
+# С файлом текста песни
+lyrics-notes analyze song.mp3 --lyrics lyrics.txt
+
+# Указать директорию для результатов
+lyrics-notes analyze song.mp3 --output ./results
 ```
 
-### Программное использование
+### Параметры
 
-```python
-from src.pipeline import LyricsNotesProcessor
+```bash
+lyrics-notes analyze [АУДИО_ФАЙЛ] [ОПЦИИ]
 
-# Создаем процессор
-processor = LyricsNotesProcessor()
-
-# Обрабатываем файл
-vocals, notes, sample_rate = processor.process_file("song.wav")
-
-# Выводим результаты
-processor.print_notes_summary(notes)
-
-# Сохраняем результаты
-processor.save_vocals(vocals, sample_rate, "vocals.wav")
-processor.export_notes(notes, "notes.txt")
+Опции:
+  --lyrics, -l PATH       Файл с текстом песни
+  --output, -o PATH       Директория для результатов (по умолчанию: output)
+  --vocal-sep TEXT        Алгоритм выделения вокала: demucs (по умолчанию)
+  --pitch-det TEXT        Алгоритм определения нот: basic-pitch (по умолчанию), librosa
+  --device TEXT           Устройство: auto, cpu, cuda (по умолчанию: auto)
+  --save-vocals/--no-save-vocals  Сохранять выделенный вокал (по умолчанию: да)
 ```
 
-### Настройка алгоритмов
+### Информация о компонентах
 
-```python
-from src.vocal_separators.librosa_separator import LibrosaSeparator
-from src.vocal_separators.spectral_separator import SpectralSeparator
-from src.pitch_detectors.librosa_detector import LibrosaPitchDetector
-
-# Различные алгоритмы выделения вокала
-separator1 = LibrosaSeparator()                    # HPSS
-separator2 = SpectralSeparator(center_isolation=True)  # Center channel
-
-# Настройка детектора высоты тона
-detector = LibrosaPitchDetector(fmin=80, fmax=400)
-
-# Создание процессора с кастомными алгоритмами
-processor = LyricsNotesProcessor(
-    vocal_separator=separator1,
-    pitch_detector=detector
-)
+```bash
+lyrics-notes info
 ```
 
 ## Архитектура
 
-Система построена на модульной архитектуре с четкими интерфейсами:
+Система построена на гибкой архитектуре с интерфейсами:
 
-### Интерфейсы
-- `VocalSeparatorInterface` - для алгоритмов выделения вокала
-- `PitchDetectorInterface` - для алгоритмов определения высоты тона
+### Выделение вокала (`VocalSeparator`)
+- **DemucsVocalSeparator** - HT Demucs fine-tuned v4
 
-### Реализации выделения вокала
-- `LibrosaSeparator` - HPSS (Harmonic-Percussive Source Separation)
-- `SpectralSeparator` - Спектральные методы (center channel isolation)
+### Определение нот (`PitchDetector`)  
+- **BasicPitchDetector** - Spotify Basic Pitch с GPU ускорением для GTX 1080 TI
+- **LibrosaDetector** - Librosa PipTrack pitch detection (fallback)
 
-### Реализации определения нот
-- `LibrosaPitchDetector` - PYIN алгоритм из librosa
+### Добавление новых компонентов
 
-## Добавление новых алгоритмов
-
-### Новый алгоритм выделения вокала
+1. Создайте класс, наследующий соответствующий интерфейс
+2. Реализуйте необходимые методы
+3. Зарегистрируйте в CLI или используйте напрямую
 
 ```python
-from src.interfaces.vocal_separator import VocalSeparatorInterface
+from src.pipeline import LyricsNotePipeline
+from src.vocal_separators import DemucsVocalSeparator
+from src.pitch_detectors import BasicPitchDetector
 
-class MyVocalSeparator(VocalSeparatorInterface):
-    def separate_vocals(self, audio, sample_rate):
-        # Ваш алгоритм
-        vocals = ...
-        accompaniment = ...
-        return vocals, accompaniment
-    
-    def get_name(self):
-        return "My Algorithm"
-    
-    def is_available(self):
-        return True
+# Создание кастомного пайплайна
+pipeline = LyricsNotePipeline(
+    vocal_separator=DemucsVocalSeparator(device="cuda"),
+    pitch_detector=BasicPitchDetector(use_gpu=True, onset_threshold=0.6)
+)
+
+# Анализ
+result = pipeline.analyze_audio("song.mp3", lyrics_text="...")
 ```
 
-### Новый алгоритм определения нот
+## Результаты
 
-```python
-from src.interfaces.pitch_detector import PitchDetectorInterface, Note
+Система создает:
 
-class MyPitchDetector(PitchDetectorInterface):
-    def detect_notes(self, audio, sample_rate):
-        # Ваш алгоритм
-        notes = [Note(pitch=440, start_time=0, end_time=1, note_name="A4")]
-        return notes
-    
-    def get_name(self):
-        return "My Pitch Detector"
-    
-    def is_available(self):
-        return True
+- **`song_vocals.wav`** - выделенный вокал (если включено)
+- **`song_notes.txt`** - подробный анализ нот с текстом
+
+Формат результата:
+```
+Time: 1.23s - 2.45s
+Note: C4 (MIDI: 60.0)
+Text: Hello world
+Confidence: 0.89
 ```
 
-## Форматы выхода
+## Формат файла текста
 
-### Ноты (notes.txt)
+Простой текстовый файл, каждая строка - отдельный сегмент:
+
 ```
-Start Time	End Time	Duration	Frequency	Note
-0.000	0.500	0.500	440.00	A4
-0.500	1.000	0.500	493.88	B4
+Первая строка песни
+Вторая строка песни
+Припев начинается здесь
 ```
 
-### Аудио
-- Выделенный вокал сохраняется в формате WAV
+В будущем планируется поддержка форматов LRC и SRT с точными временными метками.
 
 ## Требования
 
-- Python 3.10+
-- librosa
-- soundfile 
-- numpy
-- scipy
-
-## Планы развития
-
-- [ ] Интеграция Spleeter для улучшенного выделения вокала
-- [ ] Поддержка Basic Pitch для лучшего определения нот
-- [ ] Экспорт в MIDI формат
-- [ ] GUI интерфейс
-- [ ] Пакетная обработка файлов
-- [ ] Поддержка реального времени
+- Python 3.9+
+- uv (пакетный менеджер)
+- PyTorch (для Demucs и Basic Pitch)
+- CUDA (опционально, для ускорения)
 
 ## Лицензия
 
-MIT License
+MIT

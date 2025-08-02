@@ -1,62 +1,56 @@
-"""
-Интерфейс для модулей определения высоты тона и нот.
-"""
+"""Interface for pitch detection components."""
+
 from abc import ABC, abstractmethod
-from typing import List, Optional
-import numpy as np
 from dataclasses import dataclass
+from typing import List
+
+import numpy as np
 
 
 @dataclass
 class Note:
-    """Представление музыкальной ноты."""
-    pitch: float  # Частота в Гц
-    start_time: float  # Время начала в секундах
-    end_time: float  # Время окончания в секундах
-    note_name: Optional[str] = None  # Название ноты (C4, D#5, etc.)
-    confidence: float = 1.0  # Уверенность в определении (0-1)
-
-
-class PitchDetectorInterface(ABC):
-    """
-    Абстрактный интерфейс для алгоритмов определения высоты тона.
-    Позволяет легко заменять различные реализации (basic-pitch, librosa и др.)
-    """
-
-    @abstractmethod
-    def detect_pitch(self, audio: np.ndarray, sample_rate: int) -> np.ndarray:
-        """
-        Определяет высоту тона во времени.
+    """Represents a detected musical note."""
+    start_time: float  # seconds
+    end_time: float    # seconds
+    pitch: float       # MIDI note number
+    confidence: float  # detection confidence [0, 1]
+    
+    @property
+    def duration(self) -> float:
+        """Get note duration in seconds."""
+        return self.end_time - self.start_time
+    
+    @property
+    def note_name(self) -> str:
+        """Convert MIDI pitch to note name (e.g., C4, F#3)."""
+        if self.pitch <= 0:
+            return "N/A"
         
-        Args:
-            audio: Аудио сигнал (желательно вокал)
-            sample_rate: Частота дискретизации
-            
-        Returns:
-            np.ndarray: Массив частот по времени (Hz), NaN для отсутствия тона
-        """
-        pass
+        note_names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+        octave = int(self.pitch // 12) - 1
+        note = note_names[int(self.pitch % 12)]
+        return f"{note}{octave}"
 
+
+class PitchDetector(ABC):
+    """Abstract base class for pitch detection implementations."""
+    
     @abstractmethod
     def detect_notes(self, audio: np.ndarray, sample_rate: int) -> List[Note]:
         """
-        Определяет ноты с временными границами.
+        Detect musical notes from audio.
         
         Args:
-            audio: Аудио сигнал (желательно вокал)
-            sample_rate: Частота дискретизации
+            audio: Audio samples as numpy array
+            sample_rate: Sample rate of the audio
             
         Returns:
-            List[Note]: Список найденных нот
+            List of detected notes with timing and pitch information
         """
         pass
-
+    
+    @property
     @abstractmethod
-    def get_name(self) -> str:
-        """Возвращает название алгоритма."""
-        pass
-
-    @abstractmethod
-    def is_available(self) -> bool:
-        """Проверяет, доступен ли алгоритм (установлены ли зависимости)."""
+    def name(self) -> str:
+        """Get the name of this pitch detector."""
         pass
